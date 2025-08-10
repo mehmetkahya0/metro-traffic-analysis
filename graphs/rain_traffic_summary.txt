@@ -1,0 +1,15 @@
+Rain-Traffic Relationship Analysis
+Pearson r: 0.0047, p-value: 3.007e-01
+Spearman rho: 0.0047, p-value: 2.981e-01
+Mean traffic (Rain): 3291.85
+Mean traffic (No rain): 3257.34
+Mean difference (Rain - No rain): 34.51
+Welch t-test: t=0.976, p-value=3.293e-01
+Mann-Whitney U: U=78486740, p-value=2.361e-01
+Cohen's d (approx): 0.017
+Additional Analyses
+Peak hours: mean diff=37.16 (Rain 4853.8 vs No rain 4816.6), Welch t p=4.477e-01
+Off-peak: mean diff=-6.69 (Rain 2731.8 vs No rain 2738.5), Welch t p=8.629e-01
+Lagged rain (1h): Pearson r=0.0010, p=8.290e-01; Spearman rho=0.0065, p=1.511e-01
+Weekend: mean diff=-171.55, Welch t p=2.213e-03
+Weekday: mean diff=51.83, Welch t p=2.143e-01
