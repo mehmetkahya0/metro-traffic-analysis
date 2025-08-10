@@ -254,3 +254,80 @@ with open(report_path, "a", encoding="utf-8") as f:
 print("\n".join(extra_lines))
 
 print("Grafikler kaydedildi: graphs/hourly_avg.png, graphs/weather_traffic.png, graphs/correlation_heatmap.png, graphs/traffic_by_rain_flag.png, graphs/traffic_by_rain_intensity.png, graphs/traffic_by_rain_peak.png, graphs/traffic_by_rain_offpeak.png, graphs/traffic_vs_lagged_rain_hexbin.png, graphs/traffic_by_rain_weekend.png, graphs/traffic_by_rain_intensity_bar.png")
+
+# 11. Toplu taşıma kapasite/sefer planlama (MVP)
+# Parametreler (ihtiyaca göre değiştirilebilir)
+vehicle_capacity = 120          # araç başına hedef kapasite (kişi)
+target_load_factor = 0.85       # hedef doluluk oranı
+cycle_minutes = 60              # tek araç için çevrim süresi (gidiş-dönüş) dakika
+quantile_to_use = 'q90'         # talep için kullanılacak quantile: 'q50' veya 'q90'
+
+# Gün tipi
+df['day_type'] = np.where(df['day_of_week'] >= 5, 'weekend', 'weekday')
+
+# Saat-gün-yağmur kırılımında quantile talep tablosu
+service_q = (
+    df.groupby(['day_type', 'rain_flag', 'hour'])['traffic_volume']
+      .agg(q50=lambda x: x.quantile(0.5), q90=lambda x: x.quantile(0.9))
+      .reset_index()
+)
+
+def build_service_plan(day_type: str, rain_flag_value: int, quantile_col: str = 'q90'):
+    sub = service_q[(service_q['day_type'] == day_type) & (service_q['rain_flag'] == rain_flag_value)].copy()
+    sub = sub.sort_values('hour')
+    demand = sub[quantile_col].values.astype(float)
+    effective_capacity = max(vehicle_capacity * target_load_factor, 1e-6)
+    departures_per_hour = np.ceil(np.maximum(demand / effective_capacity, 1)).astype(int)
+    headway_minutes = 60.0 / departures_per_hour
+    vehicles_required = np.ceil(cycle_minutes / headway_minutes).astype(int)
+
+    plan = pd.DataFrame({
+        'hour': sub['hour'].values,
+        'expected_demand': demand,
+        'departures_per_hour': departures_per_hour,
+        'headway_minutes': headway_minutes,
+        'vehicles_required': vehicles_required
+    })
+    return plan
+
+# Planları oluştur
+weekday_norain_plan = build_service_plan('weekday', 0, quantile_to_use)
+weekday_rain_plan = build_service_plan('weekday', 1, quantile_to_use)
+weekend_norain_plan = build_service_plan('weekend', 0, quantile_to_use)
+weekend_rain_plan = build_service_plan('weekend', 1, quantile_to_use)
+
+# CSV olarak kaydet
+weekday_norain_plan.to_csv('graphs/service_plan_weekday_norain.csv', index=False)
+weekday_rain_plan.to_csv('graphs/service_plan_weekday_rain.csv', index=False)
+weekend_norain_plan.to_csv('graphs/service_plan_weekend_norain.csv', index=False)
+weekend_rain_plan.to_csv('graphs/service_plan_weekend_rain.csv', index=False)
+
+# Headway grafikleri (hafta içi)
+plt.figure(figsize=(10,6))
+plt.plot(weekday_norain_plan['hour'], weekday_norain_plan['headway_minutes'], label='Weekday - No rain')
+plt.plot(weekday_rain_plan['hour'], weekday_rain_plan['headway_minutes'], label='Weekday - Rain')
+plt.gca().invert_yaxis()  # daha düşük headway daha iyi servis, görsel vurgusu için
+plt.xticks(range(0,24))
+plt.xlabel('Hour')
+plt.ylabel('Headway (min) - lower is more frequent')
+plt.title(f'Service Headway (Weekday) using {quantile_to_use.upper()} demand')
+plt.legend()
+plt.tight_layout()
+plt.savefig('graphs/service_headway_weekday.png')
+plt.close()
+
+# Headway grafikleri (hafta sonu)
+plt.figure(figsize=(10,6))
+plt.plot(weekend_norain_plan['hour'], weekend_norain_plan['headway_minutes'], label='Weekend - No rain')
+plt.plot(weekend_rain_plan['hour'], weekend_rain_plan['headway_minutes'], label='Weekend - Rain')
+plt.gca().invert_yaxis()
+plt.xticks(range(0,24))
+plt.xlabel('Hour')
+plt.ylabel('Headway (min) - lower is more frequent')
+plt.title(f'Service Headway (Weekend) using {quantile_to_use.upper()} demand')
+plt.legend()
+plt.tight_layout()
+plt.savefig('graphs/service_headway_weekend.png')
+plt.close()
+
+print("Sefer planları oluşturuldu ve kaydedildi: graphs/service_plan_*.csv; headway grafikleri: graphs/service_headway_weekday.png, graphs/service_headway_weekend.png")
